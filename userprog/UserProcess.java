@@ -24,10 +24,7 @@ public class UserProcess {
 	 * Allocate a new process.
 	 */
 	public UserProcess() {
-		int numPhysPages = Machine.processor().getNumPhysPages();
-		pageTable = new TranslationEntry[numPhysPages];
-		for (int i = 0; i < numPhysPages; i++)
-			pageTable[i] = new TranslationEntry(i, i, true, false, false, false);
+		pageTable = null;
 	}
 
 	/**
@@ -294,24 +291,47 @@ public class UserProcess {
 	 * @return <tt>true</tt> if the sections were successfully loaded.
 	 */
 	protected boolean loadSections() {
-		if (numPages > Machine.processor().getNumPhysPages()) {
+
+		UserKernel.pageLock.acquire();
+
+		if (numPages > UserKernel.freePages.size()) {
+			UserKernel.pageLock.release();
 			coff.close();
 			Lib.debug(dbgProcess, "\tinsufficient physical memory");
 			return false;
 		}
 
-		// load sections
+		pageTable = new TranslationEntry[numPages];
+
+		for (int i = 0; i < numPages; i++) {
+			int ppn = UserKernel.freePages.removeFirst();
+
+			pageTable[i] = new TranslationEntry(
+					i, ppn, true, false, false, false);
+		}
+
+		UserKernel.pageLock.release();
+
+		byte[] memory = Machine.processor().getMemory();
+
+		for (int i = 0; i < numPages; i++) {
+			int start = pageTable[i].ppn * pageSize;
+
+			for (int j = 0; j < pageSize; j++) {
+				memory[start + j] = 0;
+			}
+		}
+
 		for (int s = 0; s < coff.getNumSections(); s++) {
 			CoffSection section = coff.getSection(s);
 
-			Lib.debug(dbgProcess, "\tinitializing " + section.getName()
-					+ " section (" + section.getLength() + " pages)");
-
 			for (int i = 0; i < section.getLength(); i++) {
 				int vpn = section.getFirstVPN() + i;
+				int ppn = pageTable[vpn].ppn;
 
-				// for now, just assume virtual addresses=physical addresses
-				section.loadPage(i, vpn);
+				pageTable[vpn].readOnly = section.isReadOnly();
+
+				section.loadPage(i, ppn);
 			}
 		}
 
@@ -322,6 +342,27 @@ public class UserProcess {
 	 * Release any resources allocated by <tt>loadSections()</tt>.
 	 */
 	protected void unloadSections() {
+
+			if (pageTable == null) {
+				return;
+			}
+
+			UserKernel.pageLock.acquire();
+
+			for (int i = 0; i < pageTable.length; i++) {
+				if (pageTable[i].valid) {
+					UserKernel.freePages.add(pageTable[i].ppn);
+					pageTable[i].valid = false;
+				}
+			}
+
+			UserKernel.pageLock.release();
+
+			pageTable = null;
+
+			coff.close();
+
+
 	}
 
 	/**
