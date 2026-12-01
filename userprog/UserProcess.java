@@ -505,6 +505,40 @@ public class UserProcess {
 		return 0;
 	}
 
+	//handleWrite() system call
+
+	private int handleWrite(int fd, int a0, int a1) {
+		// Validate the file descriptor, address, and size.
+		if (fd != 1 || a0 < 0 || a1 < 0) {
+			return -1;
+		}
+
+		if (a1 == 0) {
+			return 0;
+		}
+
+		byte[] buffer = new byte[Math.min(a1, pageSize)];
+		int totalWritten = 0;
+
+		while (totalWritten < a1) {
+			int amount = Math.min(buffer.length,
+					a1 - totalWritten);
+			int bytesRead = readVirtualMemory(
+					a0 + totalWritten, buffer, 0, amount);
+			if (bytesRead == 0) {
+				return totalWritten == 0 ? -1 : totalWritten;
+			} for (int i = 0; i < bytesRead; i++) {
+				UserKernel.console.writeByte(buffer[i] & 0xFF);
+			}
+			totalWritten += bytesRead;
+			if (bytesRead < amount) {
+				break;
+			}
+		}
+		return totalWritten;
+		}
+
+
 	private static final int syscallHalt = 0, syscallExit = 1, syscallExec = 2,
 			syscallJoin = 3, syscallCreate = 4, syscallOpen = 5,
 			syscallRead = 6, syscallWrite = 7, syscallClose = 8,
@@ -579,6 +613,9 @@ public class UserProcess {
 			return handleExit(a0);
 		case syscallExec:
 			return handleExec(a0, a1, a2);
+
+			case syscallWrite:
+				return handleWrite(a0, a1, a2);
 
 		default:
 			Lib.debug(dbgProcess, "Unknown syscall " + syscall);
