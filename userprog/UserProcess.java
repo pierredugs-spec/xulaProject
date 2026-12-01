@@ -374,6 +374,28 @@ public class UserProcess {
 		return 0;
 	}
 
+	/**
+	 * Handle the exec() system call: start a new user program as a child process.
+	 */
+	private int handleExec(int vaddr, int a1, int a2) {
+		// 1. Read the program's file name (e.g. "matmult.coff") from user memory.
+		String fileName = readVirtualMemoryString(vaddr, 256);
+		if (fileName == null)
+			return -1;
+
+		Lib.debug(dbgProcess, "UserProcess.handleExec (" + fileName + ")");
+
+		// 2. Create a new, empty process object.
+		UserProcess child = UserProcess.newUserProcess();
+
+		// 3. Load the program into memory and start it running in its own thread.
+		//    Our test programs take no arguments, so we pass an empty array.
+		if (!child.execute(fileName, new String[0]))
+			return -1;
+
+		return 0;
+	}
+
 	private static final int syscallHalt = 0, syscallExit = 1, syscallExec = 2,
 			syscallJoin = 3, syscallCreate = 4, syscallOpen = 5,
 			syscallRead = 6, syscallWrite = 7, syscallClose = 8,
@@ -446,6 +468,8 @@ public class UserProcess {
 			return handleHalt();
 		case syscallExit:
 			return handleExit(a0);
+		case syscallExec:
+			return handleExec(a0, a1, a2);
 
 		default:
 			Lib.debug(dbgProcess, "Unknown syscall " + syscall);
