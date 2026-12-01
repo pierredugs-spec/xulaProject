@@ -214,19 +214,54 @@ public class UserProcess {
 	 * @return the number of bytes successfully transferred.
 	 */
 	public int writeVirtualMemory(int vaddr, byte[] data, int offset, int length) {
-		Lib.assertTrue(offset >= 0 && length >= 0
-				&& offset + length <= data.length);
 
-		byte[] memory = Machine.processor().getMemory();
+			Lib.assertTrue(offset >= 0 && length >= 0
+					&& offset <= data.length - length);
 
-		// for now, just assume that virtual addresses equal physical addresses
-		if (vaddr < 0 || vaddr >= memory.length)
-			return 0;
+			byte[] memory = Machine.processor().getMemory();
+			int total = 0;
 
-		int amount = Math.min(length, memory.length - vaddr);
-		System.arraycopy(data, offset, memory, vaddr, amount);
+			if (vaddr < 0 || pageTable == null) {
+				return 0;
+			}
 
-		return amount;
+			while (total < length) {
+				int vpn = vaddr / pageSize;
+				int pageOffset = vaddr % pageSize;
+
+				if (vaddr < 0 || vpn >= pageTable.length) {
+					break;
+				}
+
+				TranslationEntry entry = pageTable[vpn];
+
+				if (entry == null || !entry.valid || entry.readOnly) {
+					break;
+				}
+
+				int ppn = entry.ppn;
+
+				if (ppn < 0 || ppn >= Machine.processor().getNumPhysPages()) {
+					break;
+				}
+
+				int paddr = ppn * pageSize + pageOffset;
+
+				int amount = Math.min(length - total,
+						pageSize - pageOffset);
+
+				System.arraycopy(data, offset + total,
+						memory, paddr, amount);
+
+				entry.used = true;
+				entry.dirty = true;
+
+				total += amount;
+				vaddr += amount;
+			}
+
+			return total;
+
 	}
 
 	/**
