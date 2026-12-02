@@ -66,6 +66,10 @@ public class UserProcess {
 		if (!load(name, args))
 			return false;
 
+		boolean intStatus = Machine.interrupt().disable();
+		activeProcesses++;
+		Machine.interrupt().restore(intStatus);
+
 		thread = new UThread(this);
 		thread.setName(name).fork();
 
@@ -359,17 +363,32 @@ public class UserProcess {
 	}
 
 	/**
-	 * Handle the exit() system call.
+	 * Handle the exit() system call: release this process's resources and
+	 * end it. Only the last running process halts the kernel.
 	 */
 	private int handleExit(int status) {
-	        // Do not remove this call to the autoGrader...
+		// Do not remove this call to the autoGrader...
 		Machine.autoGrader().finishingCurrentProcess(status);
 		// ...and leave it as the top of handleExit so that we
 		// can grade your implementation.
 
-		Lib.debug(dbgProcess, "UserProcess.handleExit (" + status + ")");
-		// for now, unconditionally terminate with just one process
-		Kernel.kernel.terminate();
+		// 1. Return this process's physical pages to the free list.
+		unloadSections();
+
+		// 2. One less process is running. Check if it was the last one.
+		boolean intStatus = Machine.interrupt().disable();
+		activeProcesses--;
+		boolean isLastProcess = (activeProcesses == 0);
+		Machine.interrupt().restore(intStatus);
+
+		Lib.debug(dbgProcess, "UserProcess.handleExit (" + status
+				+ "), processes still running: " + activeProcesses);
+
+		// 3. Last process shuts down the kernel; otherwise only this thread ends.
+		if (isLastProcess)
+			Kernel.kernel.terminate();
+		else
+			KThread.finish();
 
 		return 0;
 	}
@@ -528,4 +547,7 @@ public class UserProcess {
 	private static final int pageSize = Processor.pageSize;
 
 	private static final char dbgProcess = 'a';
+
+	/** Number of user processes currently running. Shared by all processes. */
+	private static int activeProcesses = 0;
 }
