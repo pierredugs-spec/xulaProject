@@ -524,28 +524,53 @@ public class UserProcess {
 		return 0;
 	}
 
-	//handleWrite() system call
-
+	/*
+	 * Implemented by: Pierce Dugas
+	 *
+	 * Implements the write system call for console output.
+	 * Retrieves data from virtual memory, validates requests,
+	 * handles partial memory reads, and writes data through
+	 * the synchronized console.
+	 */
 	private int handleWrite(int fd, int a0, int a1) {
+
 		// Validate the file descriptor, address, and size.
 		if (fd != 1 || a0 < 0 || a1 < 0) {
 			return -1;
 		}
-
+		// returns if no bytes need to be written
 		if (a1 == 0) {
 			return 0;
 		}
-
+		// limits the temporary buffer to one page to avoid any unnecessary memory allocation.
 		byte[] buffer = new byte[Math.min(a1, pageSize)];
+
+		//keeps track of number of bytes that's successfully written
 		int totalWritten = 0;
 
+
+		// will continue writing until the request is completed
+		// an invalid memory location is found
 		while (totalWritten < a1) {
+
+
+			//bytes that can be read at a time
 			int amount = Math.min(buffer.length,
 					a1 - totalWritten);
+
+
+			//pulls data from process's virtual memory
 			int bytesRead = readVirtualMemory(
 					a0 + totalWritten, buffer, 0, amount);
+
+
+			//returns error, otherwise returns number of bytes written
 			if (bytesRead == 0) {
 				return totalWritten == 0 ? -1 : totalWritten;
+
+
+				//writes bytes to synchronized console,
+				// while bitmask preserves unsigned byte value
 			} for (int i = 0; i < bytesRead; i++) {
 				UserKernel.console.writeByte(buffer[i] & 0xFF);
 			}
@@ -554,6 +579,7 @@ public class UserProcess {
 				break;
 			}
 		}
+		//returns actual number of bytes written to console.
 		return totalWritten;
 		}
 
@@ -630,6 +656,8 @@ public class UserProcess {
 			return handleHalt();
 		case syscallExit:
 			return handleExit(a0);
+			//routes write system call to handleWrite
+			//utilizing file descriptor, virtual address, and byte count.
 		case syscallExec:
 			return handleExec(a0, a1, a2);
 
