@@ -63,6 +63,7 @@ public class UserProcess {
 		if (!load(name, args))
 			return false;
 
+		// Added by: Anita Roese - count this process as running (protected update)
 		boolean intStatus = Machine.interrupt().disable();
 		activeProcesses++;
 		Machine.interrupt().restore(intStatus);
@@ -471,9 +472,12 @@ public class UserProcess {
 		return 0;
 	}
 
-	/**
-	 * Handle the exit() system call: release this process's resources and
-	 * end it. Only the last running process halts the kernel.
+	/*
+	 * Modified by: Anita Roese
+	 *
+	 * Implements the exit system call for multiprogramming. Releases the
+	 * process's memory, decrements the active process count, and halts the
+	 * kernel only if this was the last running process.
 	 */
 	private int handleExit(int status) {
 		// Do not remove this call to the autoGrader...
@@ -502,8 +506,13 @@ public class UserProcess {
 		return 0;
 	}
 
-	/**
-	 * Handle the exec() system call: start a new user program as a child process.
+	/*
+	 * Implemented by: Anita Roese
+	 *
+	 * Implements the exec system call. Reads the executable's file name
+	 * from the calling process's virtual memory, creates a new child
+	 * process, and starts it running alongside the parent.
+	 * Returns 0 on success, or -1 if the file name or program cannot be loaded.
 	 */
 	private int handleExec(int vaddr, int a1, int a2) {
 		// 1. Read the program's file name (e.g. "matmult.coff") from user memory.
@@ -722,6 +731,6 @@ public class UserProcess {
 
 	private static final char dbgProcess = 'a';
 
-	/** Number of user processes currently running. Shared by all processes. */
+	/** Added by: Anita Roese - number of user processes currently running. Shared by all processes. */
 	private static int activeProcesses = 0;
 }
